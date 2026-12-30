@@ -38,7 +38,11 @@ go mod tidy
 build_one() {
   local arch="$1"
   local dest="$2"
-  local cc="clang -arch $arch"
+  local clang_arch="$arch"
+  if [[ "$arch" == "amd64" ]]; then
+    clang_arch="x86_64"
+  fi
+  local cc="clang -arch $clang_arch"
   CGO_ENABLED=1 GOOS=darwin GOARCH="$arch" CC="$cc" \
     go build -buildmode=c-archive -o "$dest" .
 }
