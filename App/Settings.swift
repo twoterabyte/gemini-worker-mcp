@@ -448,6 +448,7 @@ struct SettingsView: View {
         Text(t("授权与审批", "Approvals")).tag(2)
         Text(t("后台运行", "Background")).tag(3)
         Text(t("MCP 接入", "MCP Setup")).tag(4)
+        Text(t("远程穿透", "Tunnel")).tag(5)
       }.labelsHidden().pickerStyle(.segmented).padding(.horizontal, 24)
       Group {
         if page == 0 {
@@ -458,8 +459,10 @@ struct SettingsView: View {
           approvals
         } else if page == 3 {
           background
-        } else {
+        } else if page == 4 {
           integrations
+        } else {
+          FRPSettingsView(language: config.language)
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       Divider()
@@ -469,7 +472,7 @@ struct SettingsView: View {
         Button(t("取消", "Cancel")) { close() }.keyboardShortcut(.cancelAction)
         Button(t("保存", "Save")) { save() }.keyboardShortcut(.defaultAction)
       }.padding(.horizontal, 22).frame(height: 60)
-    }.frame(width: 660, height: 600).background(Color(nsColor: .windowBackgroundColor))
+    }.frame(width: 740, height: 600).background(Color(nsColor: .windowBackgroundColor))
       .sheet(isPresented: $sheet) { folderEditor }
   }
 

@@ -2988,7 +2988,7 @@ final class GeminiWorkerTests: XCTestCase {
       id: 1, method: "tools/call",
       params: [
         "name": "submit",
-        "arguments": ["prompt": "inspect", "attachments": [pngURL.path]],
+        "arguments": ["prompt": "inspect", "attachments": [pngURL.path], "wait_seconds": 0],
       ])
     XCTAssertEqual((remoteBlocked["result"] as? [String: Any])?["isError"] as? Bool, true)
 
@@ -2998,7 +2998,7 @@ final class GeminiWorkerTests: XCTestCase {
       id: 2, method: "tools/call",
       params: [
         "name": "submit",
-        "arguments": ["prompt": "inspect", "attachments": [pngURL.path]],
+        "arguments": ["prompt": "inspect", "attachments": [pngURL.path], "wait_seconds": 0],
       ])
     XCTAssertEqual((localOK["result"] as? [String: Any])?["isError"] as? Bool, false)
 
@@ -3516,6 +3516,7 @@ final class GeminiWorkerTests: XCTestCase {
           "format": "video",
           "output_dir": exportDir.path,
           "request_id": "vid-req-1",
+          "wait_seconds": 0,
         ],
       ]
     )

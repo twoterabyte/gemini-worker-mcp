@@ -99,6 +99,16 @@ cp App/LICENSE "$app/Contents/Resources/GeminiAX-LICENSE"
 if [[ -f "skills/gemini-worker/SKILL.md" ]]; then
     cp "skills/gemini-worker/SKILL.md" "$app/Contents/Resources/SKILL.md"
 fi
+bash "$script_dir/build-frpembed.sh" $([[ "$universal" -eq 1 ]] && echo --universal)
+frp_lib="$repo_root/build/frpembed/libfrpembed.a"
+if [[ ! -f "$frp_lib" ]]; then
+    echo "Missing embedded FRP client library at $frp_lib" >&2
+    exit 1
+fi
+if [[ -f "$repo_root/frpembed/LICENSE.frp" ]]; then
+    mkdir -p "$app/Contents/Resources/frp"
+    cp "$repo_root/frpembed/LICENSE.frp" "$app/Contents/Resources/frp/LICENSE"
+fi
 if [[ -d "adapters/dsh" ]]; then
     mkdir -p "$app/Contents/Resources/adapters/dsh"
     cp adapters/dsh/dsh-project.mjs adapters/dsh/dsh-project-context.mjs "$app/Contents/Resources/adapters/dsh/"
@@ -140,11 +150,17 @@ if [[ -z "${SDKROOT:-}" ]] \
 fi
 
 if [[ "$universal" -eq 1 ]]; then
-    xcrun swiftc -warnings-as-errors -O -target arm64-apple-macos14.0 App/*.swift Entry/*.swift -o "$stage/GeminiWorker-arm64"
-    xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos14.0 App/*.swift Entry/*.swift -o "$stage/GeminiWorker-x86_64"
+    xcrun swiftc -warnings-as-errors -O -target arm64-apple-macos14.0 App/*.swift Entry/*.swift \
+      -L "$repo_root/build/frpembed" -lfrpembed -framework CoreFoundation -framework Security -lresolv \
+      -o "$stage/GeminiWorker-arm64"
+    xcrun swiftc -warnings-as-errors -O -target x86_64-apple-macos14.0 App/*.swift Entry/*.swift \
+      -L "$repo_root/build/frpembed" -lfrpembed -framework CoreFoundation -framework Security -lresolv \
+      -o "$stage/GeminiWorker-x86_64"
     lipo -create "$stage/GeminiWorker-arm64" "$stage/GeminiWorker-x86_64" -output "$app/Contents/MacOS/GeminiWorker"
 else
-    xcrun swiftc -warnings-as-errors -O App/*.swift Entry/*.swift -o "$app/Contents/MacOS/GeminiWorker"
+    xcrun swiftc -warnings-as-errors -O App/*.swift Entry/*.swift \
+      -L "$repo_root/build/frpembed" -lfrpembed -framework CoreFoundation -framework Security -lresolv \
+      -o "$app/Contents/MacOS/GeminiWorker"
 fi
 
 cat > "$app/Contents/Info.plist" <<PLIST

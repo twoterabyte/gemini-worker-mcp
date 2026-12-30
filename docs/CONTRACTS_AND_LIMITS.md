@@ -87,7 +87,8 @@ Every `status`, `result_by_id`, `submit`, `followup`, and `cancel` response incl
 | --- | --- | --- | --- |
 | Prompt length | — | `1–24,000` UTF-16 chars (including `projectPrompt` prefix), no NUL bytes | `App/WorkerClient.swift` |
 | Inactivity stall `timeout` | `600s` (10 min) | `30–3,600s` (no total wall-clock limit; resets on fingerprint change) | `App/WorkerClient.swift`, `App/Queue.swift` |
-| `result_by_id` `wait_seconds` | `15s` | Clamped to `0–45s`; short-circuits in `2s` on UI blocker | `App/WorkerClient.swift` |
+| `submit` / `followup` / `generate_*` `wait_seconds` | `120s` | Clamped to `0–165s`; `0` returns `job_id` immediately; early return on question/blocker | `App/MCPServer.swift` |
+| `result_by_id` `wait_seconds` | `45s` | Clamped to `0–120s`; short-circuits in `2s` on UI blocker | `App/WorkerClient.swift` |
 | `max_running` (local concurrency) | `5` | `1–15` (enforces Google official Gemini Tasks hard cap of `15`; legacy values `> 15` auto-clamp to `15`, and manual active sidebar tasks are counted pre-dispatch) | `App/Settings.swift` |
 | `queue_expire_seconds` | `600s` (10 min) | `0` (disabled) or `60–86,400s` (unblocked/desktop-blocked queued jobs fail with `queue_expired`) | `App/Settings.swift` |
 | `serialized_queue_expire_seconds` | `1,800s` (30 min) | `0` (unlimited) or `300–86,400s` (hard total wait cap from `created` for jobs serialized behind active work) | `App/Settings.swift` |

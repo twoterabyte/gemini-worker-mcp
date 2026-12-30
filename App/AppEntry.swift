@@ -26,6 +26,8 @@ public func runGeminiWorkerMain() -> Never {
         GeminiWorker mcp                           Start stdio MCP server (gemini_worker + SEP-1865 panel)
         GeminiWorker mcp-http <init|token|revoke|serve|serve-ts|funnel>
                                                    Optional opt-in hardened remote HTTP MCP (off by default)
+        GeminiWorker frp <status|start|stop|serve|render-client|render-server|init-token>
+                                                   Optional FRP tunnel using official frpc/frps protocol
         GeminiWorker api-gateway [serve] [--host 127.0.0.1|::1] [--port 18489]
                                                    [Deprecated Phase 1 fallback; use gateway/ for P2] Loopback-only HTTP API (off by default)
         GeminiWorker api-key <create|list|revoke>  Issue, list, or revoke digested HTTP API keys
@@ -81,6 +83,9 @@ public func runGeminiWorkerMain() -> Never {
     umask(0o077)
     signal(SIGINT) { _ in _exit(130) }
     do {
+      if arguments.first == "frp" {
+        exit(try FRPTunnelCLI.run(Array(arguments.dropFirst())))
+      }
       let code = try runWorkerCLI(arguments)
       exit(code)
     } catch let e as CLIUsageError {

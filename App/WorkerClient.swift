@@ -1723,11 +1723,12 @@ struct WorkerClient {
   func result(
     jobID: String,
     waitSeconds: Int = 0,
+    maxWaitSeconds: Int = 165,
     includeAnswer: Bool = true,
     isCancelled: () -> Bool = { false }
   ) throws -> [String: Any] {
     let db = try openStore()
-    let clampedWait = Double(max(0, min(waitSeconds, 45)))
+    let clampedWait = Double(max(0, min(waitSeconds, max(0, maxWaitSeconds))))
     let end = ProcessInfo.processInfo.systemUptime + clampedWait
     let waiter = clampedWait > 0 ? QueueWakeupWaiter() : nil
     var blockedSince: Double? = nil

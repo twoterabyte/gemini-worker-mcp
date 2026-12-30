@@ -505,7 +505,8 @@ final class RemoteMCPHTTPServer {
     }
     let loaded = try RemoteMCPConfigStore.loadOrInit(in: client.dataDir)
     self.client = client
-    self.mcp = MCPServer(client: client, allowLocalExport: false)
+    _ = try? HTTPMCPSurfaceStore.loadOrInit(in: client.dataDir)
+    self.mcp = MCPServer(client: client, allowLocalExport: false, httpSurfaceEnabled: true)
     self.options = options
     self.cachedConfig = loaded.config
     self.concurrencyGate = DispatchSemaphore(value: max(1, options.maxConcurrentRequests))
@@ -849,6 +850,21 @@ final class RemoteMCPHTTPServer {
     return RemoteMCPSecurity.normalizeIP(peerIP)
   }
 
+  private static func socketDisconnected(_ fd: Int32) -> Bool {
+    var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+    let rc = poll(&pfd, 1, 0)
+    if rc < 0 { return errno != EINTR }
+    if rc == 0 { return false }
+    let flags = Int16(POLLHUP | POLLERR | POLLNVAL)
+    if (pfd.revents & flags) != 0 { return true }
+    if (pfd.revents & Int16(POLLIN)) != 0 {
+      var buf: UInt8 = 0
+      let n = recv(fd, &buf, 1, MSG_PEEK | MSG_DONTWAIT)
+      if n == 0 { return true }
+    }
+    return false
+  }
+
   private func handleConnection(fd: Int32, peerIP: String) {
     defer { close(fd) }
     let req: ParsedHTTPRequest
@@ -1043,7 +1059,8 @@ final class RemoteMCPHTTPServer {
       id: id,
       method: method,
       params: params,
-      readOnlyOnly: cred.scope == .readonly
+      readOnlyOnly: cred.scope == .readonly,
+      isCancelled: { Self.socketDisconnected(fd) }
     )
     auditLog(
       "rpc_ok ip=\(clientIP) method=\(method) scope=\(cred.scope.rawValue) jti=\(cred.jti ?? "master")"

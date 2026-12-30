@@ -151,6 +151,7 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     escMon.start()
     escapeMonitor = escMon
     worker.start()
+    FRPTunnelRuntime.shared.attachMenuBar()
     if Array(CommandLine.arguments.dropFirst()) == ["--settings"] {
       openSettings()
     }
@@ -164,6 +165,10 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self, selector: #selector(workspaceChanged), name: name, object: nil)
     }
     connect()
+  }
+
+  func applicationWillTerminate(_ notification: Notification) {
+    FRPTunnelRuntime.shared.stop()
   }
 
   deinit {
@@ -575,7 +580,7 @@ final class GeminiMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let prefs = try Preferences.load()
       reloadRules()
       let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 660, height: 600),
+        contentRect: NSRect(x: 0, y: 0, width: 740, height: 600),
         styleMask: [.titled, .closable, .miniaturizable],
         backing: .buffered,
         defer: false)
