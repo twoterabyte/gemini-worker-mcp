@@ -458,24 +458,17 @@ struct RemoteMCPServerOptions {
   var allowedOrigins: Set<String> = []
   var idleTimeoutSeconds: TimeInterval = 3600
   var maxBodyBytes: Int = 512 * 1024
-  var maxSessions: Int = 64
   var maxConcurrentRequests: Int = 16
   var readTimeoutSeconds: Int = 15
 }
 
 final class RemoteMCPHTTPServer {
-  private struct SessionRecord {
-    let tokenFingerprint: String
-    var lastUsed: Double
-  }
-
   private let client: WorkerClient
   private let mcp: MCPServer
   private let options: RemoteMCPServerOptions
   private let fail2ban = IPFail2Ban()
   private let stateLock = NSLock()
   private let concurrencyGate: DispatchSemaphore
-  private var sessions: [String: SessionRecord] = [:]
   private var cachedConfig: RemoteMCPConfig
   private var cachedConfigMTime: Date?
   private var lastActivityMono: Double = ProcessInfo.processInfo.systemUptime
@@ -826,8 +819,7 @@ final class RemoteMCPHTTPServer {
     extraHeaders: [(String, String)] = []
   ) {
     let data =
-      (try? JSONSerialization.data(
-        withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+      (try? workerJSONData(object, pretty: false)) ?? Data("{}".utf8)
     var headers = [("Content-Type", "application/json; charset=utf-8")]
     headers.append(contentsOf: extraHeaders)
     writeHTTPResponse(fd: fd, status: status, reason: reason, headers: headers, body: data)
@@ -951,28 +943,13 @@ final class RemoteMCPHTTPServer {
 
     touchActivity()
 
-    // Layer 7: Session lifecycle & token-fingerprint binding
+    // Session IDs are protocol decoration only: accept DELETE, do not store or look up.
     if req.method == "DELETE" {
-      guard let sid = req.headers["mcp-session-id"], !sid.isEmpty else {
+      guard !(req.headers["mcp-session-id"] ?? "").isEmpty else {
         writeHTTPResponse(fd: fd, status: 400, reason: "Bad Request")
         return
       }
-      stateLock.lock()
-      if let rec = sessions[sid] {
-        guard RemoteMCPSecurity.constantTimeEqual(rec.tokenFingerprint, cred.tokenFingerprint)
-        else {
-          stateLock.unlock()
-          writeHTTPResponse(fd: fd, status: 403, reason: "Forbidden")
-          return
-        }
-        sessions.removeValue(forKey: sid)
-        stateLock.unlock()
-        auditLog("session_deleted ip=\(clientIP) scope=\(cred.scope.rawValue)")
-        writeHTTPResponse(fd: fd, status: 204, reason: "No Content")
-        return
-      }
-      stateLock.unlock()
-      writeHTTPResponse(fd: fd, status: 404, reason: "Not Found")
+      writeHTTPResponse(fd: fd, status: 204, reason: "No Content")
       return
     }
 
@@ -999,26 +976,6 @@ final class RemoteMCPHTTPServer {
     let method = msg["method"] as? String ?? ""
     let params = (msg["params"] as? [String: Any]) ?? [:]
 
-    // Verify existing Mcp-Session-Id if provided (and not initialize)
-    if method != "initialize", let sid = req.headers["mcp-session-id"], !sid.isEmpty {
-      let nowMono = ProcessInfo.processInfo.systemUptime
-      stateLock.lock()
-      guard var rec = sessions[sid] else {
-        stateLock.unlock()
-        writeHTTPResponse(fd: fd, status: 404, reason: "Not Found")
-        return
-      }
-      guard RemoteMCPSecurity.constantTimeEqual(rec.tokenFingerprint, cred.tokenFingerprint) else {
-        stateLock.unlock()
-        auditLog("session_hijack_blocked ip=\(clientIP)")
-        writeHTTPResponse(fd: fd, status: 403, reason: "Forbidden")
-        return
-      }
-      rec.lastUsed = nowMono
-      sessions[sid] = rec
-      stateLock.unlock()
-    }
-
     // Notifications (no id) -> 202 Accepted
     guard let id = msg["id"] else {
       auditLog("rpc_notify ip=\(clientIP) method=\(method) scope=\(cred.scope.rawValue)")
@@ -1028,22 +985,10 @@ final class RemoteMCPHTTPServer {
 
     var extraHeaders: [(String, String)] = []
     if method == "initialize" {
-      let nowMono = ProcessInfo.processInfo.systemUptime
-      stateLock.lock()
-      // Evict stale sessions > 2 hours old if near cap.
-      if sessions.count >= options.maxSessions {
-        sessions = sessions.filter { nowMono - $0.value.lastUsed < 7200 }
-      }
-      if sessions.count >= options.maxSessions {
-        stateLock.unlock()
-        writeHTTPResponse(fd: fd, status: 503, reason: "Service Unavailable")
-        return
-      }
+      // Echo a session header for legacy clients; the value is not retained.
       let sid =
         (try? RemoteMCPSecurity.hexString(RemoteMCPSecurity.randomBytes(16)))
         ?? UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-      sessions[sid] = SessionRecord(tokenFingerprint: cred.tokenFingerprint, lastUsed: nowMono)
-      stateLock.unlock()
       extraHeaders.append(("Mcp-Session-Id", sid))
     }
 

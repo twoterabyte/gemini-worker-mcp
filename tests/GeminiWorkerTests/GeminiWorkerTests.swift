@@ -563,6 +563,29 @@ final class GeminiWorkerTests: XCTestCase {
 
   // MARK: - MCP Server Protocol, Strict Type Validation, Annotations & list_jobs
 
+  func testMCPJSONTimestampsSurviveJavaScriptNumberRoundTrip() throws {
+    let payload: [String: Any] = [
+      "last_activity_at": 1_798_644_633.2758369,
+      "last_action_at": 1_798_644_169.1760271,
+      "usage_fetched_at": 1_798_644_599.725008,
+      "created": 1_798_644_645.4070001,
+      "idle_s": 3,
+      "ok": true,
+    ]
+    let text = try formatWorkerJSON(payload, pretty: false)
+    XCTAssertFalse(text.contains("2758369"))
+    XCTAssertFalse(text.contains("1760271"))
+    XCTAssertFalse(text.contains("4070001"))
+    XCTAssertTrue(text.contains("1798644633.276"))
+    XCTAssertTrue(text.contains("1798644169.176"))
+    XCTAssertTrue(text.contains("1798644599.725"))
+    XCTAssertTrue(text.contains("1798644645.407"))
+    let parsed = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+    XCTAssertEqual(parsed["idle_s"] as? Int, 3)
+    XCTAssertEqual(parsed["ok"] as? Bool, true)
+  }
+
   func testMCPServerStrictTypesAnnotationsAndListJobs() throws {
     let dir = try makeTempDir("mcp")
     let cfg = dir.appendingPathComponent("settings.json")
@@ -1414,12 +1437,12 @@ final class GeminiWorkerTests: XCTestCase {
     XCTAssertEqual(rInit.status, 200)
     let sid = try XCTUnwrap(rInit.headers["mcp-session-id"])
 
-    // 4. Cross-token session hijack blocked with 403.
+    // 4. Session IDs are ignored: another valid token may reuse the header.
     let pingBody = #"{"jsonrpc":"2.0","id":2,"method":"ping","params":{}}"#
-    let rHijack = try sendRawHTTP(
+    let rReuse = try sendRawHTTP(
       port: port,
       request: "POST \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(tokRO.token)\r\nMcp-Session-Id: \(sid)\r\nContent-Type: application/json\r\nContent-Length: \(pingBody.utf8.count)\r\n\r\n\(pingBody)")
-    XCTAssertEqual(rHijack.status, 403)
+    XCTAssertEqual(rReuse.status, 200)
 
     // 5. Readonly token blocks submit (-32003) and allows resources/list.
     let submitBody = #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"submit","arguments":{"prompt":"hi"}}}"#
@@ -1430,7 +1453,7 @@ final class GeminiWorkerTests: XCTestCase {
     let roErr = try JSONSerialization.jsonObject(with: Data(rROSubmit.body.utf8)) as? [String: Any]
     XCTAssertEqual((roErr?["error"] as? [String: Any])?["code"] as? Int, -32003)
 
-    // 6. DELETE closes session cleanly; reusing it returns 404.
+    // 6. DELETE is accepted; later requests with the same header still succeed.
     let rDel = try sendRawHTTP(
       port: port,
       request: "DELETE \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(tokFull.token)\r\nMcp-Session-Id: \(sid)\r\n\r\n")
@@ -1438,7 +1461,20 @@ final class GeminiWorkerTests: XCTestCase {
     let rAfterDel = try sendRawHTTP(
       port: port,
       request: "POST \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(tokFull.token)\r\nMcp-Session-Id: \(sid)\r\nContent-Type: application/json\r\nContent-Length: \(pingBody.utf8.count)\r\n\r\n\(pingBody)")
-    XCTAssertEqual(rAfterDel.status, 404)
+    XCTAssertEqual(rAfterDel.status, 200)
+
+    // 7. Repeated initialize must not 503 after the old 64-session cap.
+    for i in 0..<65 {
+      let body =
+        #"{"jsonrpc":"2.0","id":\#(100 + i),"method":"initialize","params":{"protocolVersion":"2025-11-25"}}"#
+      let resp = try sendRawHTTP(
+        port: port,
+        request:
+          "POST \(path) HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(tokFull.token)\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
+      )
+      XCTAssertEqual(resp.status, 200, "initialize \(i) should stay available")
+      XCTAssertNotNil(resp.headers["mcp-session-id"])
+    }
   }
 
   func testSidebarSelectionSweepCooldownAndIdleProbeInterval() {

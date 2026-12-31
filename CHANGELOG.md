@@ -2,6 +2,17 @@
 
 All notable changes to **Gemini Worker MCP** are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **MCP JSON timestamps no longer trip JavaScript numeric-precision checks (`App/WorkerClient.swift`, `App/MCPServer.swift`, `App/RemoteMCPServer.swift`)**:
+  - Round fractional JSON numbers to millisecond precision and serialize them as decimals JavaScript can round-trip.
+  - Prevents mcporter / `@modelcontextprotocol/client` from rejecting `health_check` and other tool results with `UNSUPPORTED_NUMERIC_PRECISION` when `last_activity_at` and similar timestamps are present.
+- **HTTP MCP no longer stores or validates `Mcp-Session-Id` (`App/RemoteMCPServer.swift`)**:
+  - `initialize` still returns a session header for legacy clients, but the server keeps no session table and ignores incoming session IDs.
+  - Repeated CLI handshakes no longer exhaust a 64-session cap or return `503`.
+  - `DELETE` with a session header still returns `204`; auth remains the Bearer token on every request.
+
 ## [4.1.0] - 2026-12-30
 
 > Highlights since `v4.0.4` (see GitHub Releases for `v3.8.0`–`v4.0.4` release notes).

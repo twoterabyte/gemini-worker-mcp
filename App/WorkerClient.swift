@@ -2646,10 +2646,60 @@ struct WorkerClient {
 
 // MARK: - JSON Formatting & CLI Runner
 
-func formatWorkerJSON(_ value: Any, pretty: Bool = true) throws -> String {
+/// JavaScript clients reject JSON numbers that cannot round-trip through IEEE-754.
+/// Foundation may emit Unix timestamps such as `1798644633.2758369`, which mcporter
+/// refuses with `UNSUPPORTED_NUMERIC_PRECISION`. Keep integers exact and emit
+/// fractional values with millisecond precision via `NSDecimalNumber`.
+func sanitizeJSONForJavaScript(_ value: Any) -> Any {
+  if value is NSNull { return value }
+  if CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() { return value }
+  if let text = value as? String { return text }
+  if let dict = value as? [String: Any] {
+    var out: [String: Any] = [:]
+    out.reserveCapacity(dict.count)
+    for (key, entry) in dict {
+      out[key] = sanitizeJSONForJavaScript(entry)
+    }
+    return out
+  }
+  if let array = value as? [Any] {
+    return array.map { sanitizeJSONForJavaScript($0) }
+  }
+  if let number = value as? NSNumber {
+    if CFGetTypeID(number) == CFBooleanGetTypeID() { return number }
+    return sanitizeJSONNumber(number.doubleValue)
+  }
+  if let number = value as? Double { return sanitizeJSONNumber(number) }
+  if let number = value as? Float { return sanitizeJSONNumber(Double(number)) }
+  if let number = value as? Int { return number }
+  if let number = value as? Int64 { return number }
+  return value
+}
+
+private func sanitizeJSONNumber(_ value: Double) -> Any {
+  guard value.isFinite else { return NSNull() }
+  let maxSafeInteger = 9_007_199_254_740_991.0
+  if value.rounded(.towardZero) == value {
+    if abs(value) <= maxSafeInteger {
+      return NSNumber(value: Int64(value))
+    }
+    return String(format: "%.0f", locale: Locale(identifier: "en_US_POSIX"), value)
+  }
+  if abs(value) > maxSafeInteger {
+    return String(value)
+  }
+  let rounded = String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
+  return NSDecimalNumber(string: rounded)
+}
+
+func workerJSONData(_ value: Any, pretty: Bool = false) throws -> Data {
   var opts: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes]
   if pretty { opts.insert(.prettyPrinted) }
-  let data = try JSONSerialization.data(withJSONObject: value, options: opts)
+  return try JSONSerialization.data(withJSONObject: sanitizeJSONForJavaScript(value), options: opts)
+}
+
+func formatWorkerJSON(_ value: Any, pretty: Bool = true) throws -> String {
+  let data = try workerJSONData(value, pretty: pretty)
   return String(decoding: data, as: UTF8.self)
 }
 

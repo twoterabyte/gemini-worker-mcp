@@ -131,9 +131,10 @@ Only active when explicitly started by the user via `GeminiWorker mcp-http serve
 | 3. **Query-String Isolation** | `?token=` disabled by default; even with `--allow-query-token`, permanent `gwk_` master keys are architecturally rejected on URLs (only `gwt1.` expiring tokens accepted). |
 | 4. **Per-IP Sliding-Window Fail2Ban** | `5` bad-path or auth failures in `5 min` bans the client IP for `15 min`; `X-Forwarded-For` trusted **only** from loopback proxies (`127.0.0.1` / `::1`). |
 | 5. **Host & Origin Isolation** | Rejects malformed `Host` (`400`) and blocks all cross-origin browser `Origin` headers (`403`) unless explicitly allowlisted via `--allow-origin`, mitigating CSRF & DNS Rebinding. |
-| 6. **Resource Ceilings** | `15s` socket read/write timeout, `16 KiB` header cap, `512 KiB` body cap (`413`), `64` max sessions (`503`), `16` max concurrent RPCs (`503`). |
-| 7. **Session-Token Binding & `readonly` Scope** | `Mcp-Session-Id` is bound to SHA-256 of the authenticating token (`403` on mismatch); `readonly` tokens filter `tools/list` and block mutating tools (`submit`, `followup`, `cancel_job`, `clear_blocker`) with JSON-RPC `-32003`. |
-| 8. **Idle Auto-Shutdown & Redacted Audit Log** | Automatically shuts down after `--idle-timeout` minutes (default `60m`); logs only IP, method, status, scope, and JTI to `<dataDir>/remote-mcp.log` (`0600`) — never tokens, path secrets, or prompts. |
+| 6. **Resource Ceilings** | `15s` socket read/write timeout, `16 KiB` header cap, `512 KiB` body cap (`413`), `16` max concurrent RPCs (`503`). |
+| 7. **Stateless Session Header & `readonly` Scope** | `initialize` still returns an `Mcp-Session-Id` for legacy clients, but the server does not store, look up, or reject requests by that header. Auth remains the Bearer token on every request. `readonly` tokens filter `tools/list` and block mutating tools (`submit`, `followup`, `cancel_job`, `clear_blocker`) with JSON-RPC `-32003`. |
+| 8. **JavaScript-Safe JSON Numbers** | MCP stdio and HTTP responses round fractional numbers to millisecond precision and serialize them so JavaScript clients can round-trip the decimal value. This avoids `UNSUPPORTED_NUMERIC_PRECISION` on timestamps such as `last_activity_at`. |
+| 9. **Idle Auto-Shutdown & Redacted Audit Log** | Automatically shuts down after `--idle-timeout` minutes (default `60m`); logs only IP, method, status, scope, and JTI to `<dataDir>/remote-mcp.log` (`0600`) — never tokens, path secrets, or prompts. |
 
 ### 4.3 Opt-In Loopback-Only OpenAI & Jobs HTTP API Gateway (`GeminiWorker api-gateway`, Phase 1)
 

@@ -319,13 +319,14 @@ final class MCPServer {
             catch { payload["video_error"] = (error as? Problem)?.message ?? "video_preview_failed" }
           }
         }
-        let text = try formatWorkerJSON(payload, pretty: false)
+        let safePayload = sanitizeJSONForJavaScript(payload)
+        let text = try formatWorkerJSON(safePayload, pretty: false)
         var result: [String: Any] = [
           "content": [["type": "text", "text": text]] + blocks,
           "isError": false,
         ]
         if Self.structuredResultTools.contains(name) {
-          result["structuredContent"] = payload
+          result["structuredContent"] = safePayload
         }
         return [
           "jsonrpc": "2.0",
@@ -671,8 +672,7 @@ final class MCPServer {
 
   private func writeJSON(_ object: [String: Any]) {
     guard
-      let data = try? JSONSerialization.data(
-        withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+      let data = try? workerJSONData(object, pretty: false)
     else { return }
     var bytes = data
     bytes.append(0x0A)
