@@ -4,7 +4,7 @@
 
 ## 对方电脑需要什么
 
-- macOS 14 或更新
+- Apple Silicon Mac，macOS 14 或更新
 - 已安装并登录 [Gemini macOS 桌面客户端](https://gemini.google.com/)
 - 本安装包里的 `Gemini Worker.app`
 
